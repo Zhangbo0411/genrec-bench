@@ -2,7 +2,7 @@
 
 English | [中文](README.md)
 
-Under the same item catalog (3,675 items), temporal split and evaluator, this repository compares the traditional ID-scoring paradigm (SASRec) with two generative recommendation paths — semantic-ID generation (TIGER) and language-model-based generation (MiniOneRec, following OneRec). The data is the `Industrial_and_Scientific` subset of Amazon Reviews 2023, with a single seed. Training and evaluation code, sanitized experiment records and figures are all in this repository.
+Under the same item catalog (3,675 items), temporal split and evaluator, this repository compares the traditional ID-scoring paradigm (SASRec) with two generative recommendation paths — semantic-ID generation (TIGER) and language-model-based generation (MiniOneRec, following OneRec). The former scores every item in the vocabulary directly; the latter two recast recommendation as generation: TIGER first quantizes each item into a semantic ID of several code words with an RQ-VAE and then generates the target item's semantic ID with an encoder-decoder, while MiniOneRec uses a pretrained language model as the backbone and generates semantic IDs directly as tokens. The data is the `Industrial_and_Scientific` subset of Amazon Reviews 2023, with a single seed. Training and evaluation code, sanitized experiment records and figures are all in this repository.
 
 ## At a glance
 

@@ -2,7 +2,7 @@
 
 中文 | [English](README.en.md)
 
-在同一个商品目录（3,675 件商品）、同一时间切分和同一评测器下，比较传统推荐范式 ID 打分（SASRec）与两条生成式推荐路径——语义 ID 生成（TIGER）和借助语言模型的生成（OneRec 系的 MiniOneRec）。数据来自 Amazon Reviews 2023 的 `Industrial_and_Scientific` 子集，单种子实验；训练与评测代码、脱敏实验记录和图表均在本仓库。
+在同一个商品目录（3,675 件商品）、同一时间切分和同一评测器下，比较传统推荐范式 ID 打分（SASRec）与两条生成式推荐路径——语义 ID 生成（TIGER）和借助语言模型的生成（OneRec 系的 MiniOneRec）。前者对词表中的每个商品直接打分；后两者把推荐改写为生成：TIGER 先用 RQ-VAE 把每件商品量化为若干码字组成的语义 ID，再由编码器-解码器生成目标商品的语义 ID；MiniOneRec 则以预训练语言模型为骨干，把语义 ID 作为 token 直接生成。数据来自 Amazon Reviews 2023 的 `Industrial_and_Scientific` 子集，单种子实验；训练与评测代码、脱敏实验记录和图表均在本仓库。
 
 ## 结果速览
 
