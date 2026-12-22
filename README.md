@@ -1,5 +1,33 @@
 # 推荐系统三方对比：SASRec / TIGER / MiniOneRec
 
+[English](README.en.md) | 中文
+
+## 一句话概括
+
+在同一个商品目录（3,675 件）、同一时间切分和同一评测器下，对比三种推荐范式——ID 打分（SASRec）、语义 ID 生成（TIGER）和预训练语言模型生成（MiniOneRec）——的排序质量、收益来源与计算成本。数据来自 Amazon Reviews 2023 的 `Industrial_and_Scientific` 子集，单种子；训练与评测代码、脱敏实验记录和图表均在本仓库。
+
+| 配置 | test NDCG@10 | 参数量 | 累计训练卡时 |
+|---|---:|---:|---:|
+| SASRec d256 | 0.1080 | 2.52 M | 0.00101 |
+| TIGER d128 | 0.0964 | 1.93 M | 0.01840 |
+| MiniOneRec SFT | 0.1061 | 494.29 M | 1.89355 |
+| MiniOneRec SFT + RL | 0.1131 | 494.29 M | 5.91461 |
+
+三个问题的简要回答：增益集中在长尾和腰部商品（[问题 1](#问题-1增益出现在哪些样本上)）；宽度扫描中验证集最高点在 SASRec d256、TIGER d128（[问题 2](#问题-2加宽模型带来什么变化)）；GRPO 收益随可训练参数增加而增大，末 12 层和全参数有正收益，低秩适配器没有（[问题 3](#问题-3在哪些配置上观察到-rl-收益)）。
+
+## 我做了什么
+
+上游 [MiniOneRec](https://github.com/AkaliKong/MiniOneRec) 提供了数据集、语义 ID 码本和 SFT + GRPO 训练配方。本仓库其余部分为独立完成：
+
+- **统一的数据加载与评测器**：同一套商品编号与切分，全目录候选、不采样负例；按商品热度、历史长度、冷/暖用户分层，同时报告按样本和按用户等权的指标，并检查生成式模型的无效率和重复率。见 [code/recbench/data.py](code/recbench/data.py)、[code/recbench/evaluator.py](code/recbench/evaluator.py)。
+- **SID 冲突处理**：官方码本有 15 组三段 SID 冲突，只在冲突组内比较标题——同标题合并、不同标题追加第四段区分码，3,686 件商品归并为 3,675 件。见 [code/recbench/official.py](code/recbench/official.py) 的 `resolve_collisions` 与 [test_semid.py](code/tests/test_semid.py) 的 `test_resolve_collisions_reduces_groups`。
+- **SASRec 与 TIGER 的重实现**：按论文实现模型与训练流程，共用上述数据加载和评测器；TIGER 的束搜索受前缀树约束，保证只生成合法商品。见 [code/sasrec/](code/sasrec/)、[code/tiger/](code/tiger/) 与 [code/tiger/trie.py](code/tiger/trie.py)。
+- **MiniOneRec 的 SFT 与 GRPO**：四个 SFT 任务（历史→SID、标题→SID、SID→标题、历史→标题）、层冻结与 LoRA 两种可训练范围、组内排序奖励、KL 惩罚与参考模型同步。见 [code/minionerec/](code/minionerec/) 与 [test_minionerec.py](code/tests/test_minionerec.py)、[test_minionerec_rl.py](code/tests/test_minionerec_rl.py)。
+- **容量扫描与按验证集选模**：SASRec、TIGER 各四个宽度，选择规则只读取验证集指标。见 [scripts/benchmark.py](scripts/benchmark.py)、[scripts/collect_capacity.py](scripts/collect_capacity.py)。
+- **成本与不确定性**：训练卡时、推理延迟与吞吐的测量，以及按用户成组重采样的配对 bootstrap 区间。见 [code/recbench/cost.py](code/recbench/cost.py)、[scripts/check_predictions.py](scripts/check_predictions.py)。
+- **复现流水线与 CI**：从快照重放任意一次运行，离线重建全部结果表和图表；CI 在 CPU 上跑单元测试并校验报表可重建。见 [scripts/reproduce.py](scripts/reproduce.py)、[scripts/collect_results.py](scripts/collect_results.py)、[scripts/make_figures.py](scripts/make_figures.py)、[.github/workflows/tests.yml](.github/workflows/tests.yml)。
+
+过程中定位并修复了两个只在特定配置下出现的问题：只训 LoRA 时冻结新增 SID token 的嵌入会让模型停留在随机水平，需要同时解冻 SID 行并提高学习率；参考模型与策略的参数原本按位置配对，加入 LoRA 参数后会整体错位，已改为按参数名配对。对应测试为 [test_minionerec.py](code/tests/test_minionerec.py) 的 `test_lora_trains_new_sid_embedding_rows` 和 [test_minionerec_rl.py](code/tests/test_minionerec_rl.py) 的 `test_sync_ref_mixup`。
 
 ## 从序列建模到两类生成式推荐
 
