@@ -1,0 +1,16 @@
+{"event": "epoch", "epoch": 1, "valid": {"ndcg@10": 0.08870433728262184}}
+{"event": "epoch", "epoch": 2, "valid": {"ndcg@10": 0.10183108570411006}}
+{"event": "epoch", "epoch": 3, "valid": {"ndcg@10": 0.10911931166213339}}
+{"event": "epoch", "epoch": 4, "valid": {"ndcg@10": 0.11264816941049888}}
+{"event": "epoch", "epoch": 5, "valid": {"ndcg@10": 0.11423287628641997}}
+{"event": "epoch", "epoch": 6, "valid": {"ndcg@10": 0.11519870951299464}}
+{"event": "epoch", "epoch": 7, "valid": {"ndcg@10": 0.11221357488109054}}
+{"event": "epoch", "epoch": 8, "valid": {"ndcg@10": 0.11192208704427861}}
+{"event": "epoch", "epoch": 9, "valid": {"ndcg@10": 0.1072689479432258}}
+{"event": "epoch", "epoch": 10, "valid": {"ndcg@10": 0.1056797290307904}}
+{"event": "epoch", "epoch": 11, "valid": {"ndcg@10": 0.10001836331159644}}
+{"event": "epoch", "epoch": 12, "valid": {"ndcg@10": 0.09917194123031264}}
+{"event": "epoch", "epoch": 13, "valid": {"ndcg@10": 0.09310592450160016}}
+{"event": "epoch", "epoch": 14, "valid": {"ndcg@10": 0.09174495440357927}}
+{"event": "epoch", "epoch": 15, "valid": {"ndcg@10": 0.08952783743683052}}
+{"event": "epoch", "epoch": 16, "valid": {"ndcg@10": 0.08706876060235355}}

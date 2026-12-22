@@ -1,0 +1,4 @@
+{"event": "epoch", "epoch": 1, "valid": {"ndcg@10": 0.001948009398664509}}
+{"event": "epoch", "epoch": 2, "valid": {"ndcg@10": 0.0007616315483884266}}
+{"event": "epoch", "epoch": 3, "valid": {"ndcg@10": 0.0004405092470355787}}
+{"event": "epoch", "epoch": 4, "valid": {"ndcg@10": 0.0006598598014924386}}

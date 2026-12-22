@@ -1,0 +1,10 @@
+{"event": "epoch", "epoch": 1, "valid": {"ndcg@10": 0.08392742043892921}}
+{"event": "epoch", "epoch": 2, "valid": {"ndcg@10": 0.09533851100629964}}
+{"event": "epoch", "epoch": 3, "valid": {"ndcg@10": 0.09305231891052677}}
+{"event": "epoch", "epoch": 4, "valid": {"ndcg@10": 0.10133051567392004}}
+{"event": "epoch", "epoch": 5, "valid": {"ndcg@10": 0.100061889513746}}
+{"event": "epoch", "epoch": 6, "valid": {"ndcg@10": 0.10452346094701129}}
+{"event": "epoch", "epoch": 7, "valid": {"ndcg@10": 0.11220069988091402}}
+{"event": "epoch", "epoch": 8, "valid": {"ndcg@10": 0.10988069438872793}}
+{"event": "epoch", "epoch": 9, "valid": {"ndcg@10": 0.11273349156423708}}
+{"event": "epoch", "epoch": 10, "valid": {"ndcg@10": 0.11382558565946241}}
