@@ -1,0 +1,11 @@
+{
+  "revision": "0cbd94de9ea58c59a6b05d4d1dbda7edf8d5b3b1",
+  "sha256": {
+    "index/Industrial_and_Scientific.emb-qwen-td.npy": "91a1c875e4b009f3a07b5febf00c2ef62a3813a55cfe873b825e18e32df1dd0b",
+    "index/Industrial_and_Scientific.index.json": "53f1aefbe8b8aa774326c122606c6525300c5a325e7b78817739d465aeb335f8",
+    "index/Industrial_and_Scientific.item.json": "937600c7a03652f55864a1d12d6e9fe8ca3e24ecc4e255a88216b25c5f949496",
+    "test/Industrial_and_Scientific_5_2016-10-2018-11.csv": "973dd1db4fd549f3f2b40a0f039dbae157ebb92c716197cc246401e4e82c3a46",
+    "train/Industrial_and_Scientific_5_2016-10-2018-11.csv": "da5f2af4f5047e18023dd4792f65a48bd7c8eab90447dd682fb48ca255d25f8c",
+    "valid/Industrial_and_Scientific_5_2016-10-2018-11.csv": "12bbb02bced0bd754a8b4e0f9ca4086416e30d12b0b73a2c95e7b195dd67385a"
+  }
+}

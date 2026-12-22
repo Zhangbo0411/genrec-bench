@@ -1,0 +1,18 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+
+# 训练产物与检查点
+runs/
+*.pt
+*.log
+
+# 临时
+.DS_Store
+
+# 本地数据、派生码本与权重
+/data/official/
+/artifacts/
+/models/
+*.safetensors
