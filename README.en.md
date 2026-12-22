@@ -4,17 +4,17 @@ English | [中文](README.md)
 
 Under the same item catalog (3,675 items), temporal split and evaluator, this repository compares the traditional ID-scoring paradigm (SASRec) with two generative recommendation paths — semantic-ID generation (TIGER) and language-model-based generation (MiniOneRec, following OneRec). The former scores every item in the vocabulary directly; the latter two recast recommendation as generation: TIGER first quantizes each item into a semantic ID of several code words with an RQ-VAE and then generates the target item's semantic ID with an encoder-decoder, while MiniOneRec uses a pretrained language model as the backbone and generates semantic IDs directly as tokens. The data is the `Industrial_and_Scientific` subset of Amazon Reviews 2023, with a single seed. Training and evaluation code, sanitized experiment records and figures are all in this repository.
 
-## At a glance
+## Key findings
 
 ![Recall and NDCG on the test set for four configurations](figures/fig1_main_results.svg)
 
-- **Ranking quality**: full-parameter MiniOneRec is close to SASRec d256 after SFT (NDCG@10 0.1061 vs 0.1080) and rises to 0.1131 after GRPO, the highest of the four configurations; TIGER d128 is 0.0964.
-- **Where the gains come from**: relative to SASRec, the SFT + RL gain concentrates on torso and tail items, with a small drop on head items (see [Question 1](#question-1-where-do-the-gains-concentrate)).
-- **Compute cost**: MiniOneRec has about 196× the parameters of SASRec, about 5,900× the cumulative training accelerator-hours, and about 93× the single-request P50 latency (see [Cost and inference latency](#cost-and-inference-latency)).
+- Full-parameter MiniOneRec reaches test NDCG@10 of 0.1061 after SFT, close to SASRec d256 at 0.1080, and 0.1131 after GRPO; TIGER d128 is 0.0964.
+- Relative to SASRec, the SFT + RL gain concentrates on torso and tail items, with a small drop on head items (see [Question 1](#question-1-where-do-the-gains-concentrate)).
+- MiniOneRec has about 196× the parameters of SASRec, about 5,900× the cumulative training accelerator-hours, and about 93× the single-request P50 latency (see [Cost and inference latency](#cost-and-inference-latency)).
 
-## What I did
+## Implementation overview
 
-Upstream [MiniOneRec](https://github.com/AkaliKong/MiniOneRec) provides the dataset, semantic-ID codebook and SFT + GRPO training recipe; the rest of this repository is my own work.
+Upstream [MiniOneRec](https://github.com/AkaliKong/MiniOneRec) provides the dataset, semantic-ID codebook and SFT + GRPO training recipe. This repository implements the following on top of it:
 
 | Module | Content | Code and tests |
 |---|---|---|
@@ -26,7 +26,7 @@ Upstream [MiniOneRec](https://github.com/AkaliKong/MiniOneRec) provides the data
 | Cost and uncertainty | Training accelerator-hours, inference latency and throughput; paired bootstrap intervals resampling whole users | [cost.py](code/recbench/cost.py), [check_predictions.py](scripts/check_predictions.py) |
 | Reproduction and CI | Replay any recorded run from the snapshot; rebuild result tables and figures offline; CI runs unit tests on CPU and verifies the reports rebuild | [reproduce.py](scripts/reproduce.py), [collect_results.py](scripts/collect_results.py), [make_figures.py](scripts/make_figures.py), [tests.yml](.github/workflows/tests.yml) |
 
-Two issues surfaced only in specific configurations and were fixed during development: training LoRA alone while freezing the embeddings of the newly added SID tokens leaves the model at chance level, so the SID rows must be unfrozen and the learning rate raised; the reference and policy parameters were paired by position, which breaks once LoRA adds parameters, and are now paired by name. The corresponding tests are `test_lora_trains_new_sid_embedding_rows` in [test_minionerec.py](code/tests/test_minionerec.py) and `test_sync_ref_mixup` in [test_minionerec_rl.py](code/tests/test_minionerec_rl.py).
+Two configuration-specific notes: training LoRA alone while freezing the embeddings of the newly added SID tokens leaves the model at chance level, so the SID rows must be unfrozen and the learning rate raised; reference and policy parameters are paired by name to avoid misalignment once LoRA adds parameters. The corresponding tests are `test_lora_trains_new_sid_embedding_rows` in [test_minionerec.py](code/tests/test_minionerec.py) and `test_sync_ref_mixup` in [test_minionerec_rl.py](code/tests/test_minionerec_rl.py).
 
 ## Setup
 

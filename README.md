@@ -4,17 +4,17 @@
 
 在同一个商品目录（3,675 件商品）、同一时间切分和同一评测器下，比较传统推荐范式 ID 打分（SASRec）与两条生成式推荐路径——语义 ID 生成（TIGER）和借助语言模型的生成（OneRec 系的 MiniOneRec）。前者对词表中的每个商品直接打分；后两者把推荐改写为生成：TIGER 先用 RQ-VAE 把每件商品量化为若干码字组成的语义 ID，再由编码器-解码器生成目标商品的语义 ID；MiniOneRec 则以预训练语言模型为骨干，把语义 ID 作为 token 直接生成。数据来自 Amazon Reviews 2023 的 `Industrial_and_Scientific` 子集，单种子实验；训练与评测代码、脱敏实验记录和图表均在本仓库。
 
-## 结果速览
+## 主要发现
 
 ![四项配置在测试集上的 Recall 和 NDCG](figures/fig1_main_results.svg)
 
-- **排序质量**：全参数 MiniOneRec 在 SFT 后与 SASRec d256 接近（NDCG@10 0.1061 对 0.1080），加入 GRPO 后升至 0.1131，为四种配置中最高；TIGER d128 为 0.0964。
-- **收益来源**：相对 SASRec，SFT + RL 的增益集中在腰部和长尾商品，头部商品略有下降（见[问题 1](#问题-1增益出现在哪些样本上)）。
-- **计算成本**：MiniOneRec 参数量约为 SASRec 的 196 倍，累计训练卡时约为 5,900 倍，单请求 P50 延迟约为 93 倍（见[成本与推理延迟](#成本与推理延迟)）。
+- 全参数 MiniOneRec 经 SFT 后 test NDCG@10 为 0.1061，与 SASRec d256 的 0.1080 接近；加入 GRPO 后为 0.1131，TIGER d128 为 0.0964。
+- 相对 SASRec，SFT + RL 的增益集中在腰部和长尾商品，头部商品略有下降（见[问题 1](#问题-1增益出现在哪些样本上)）。
+- MiniOneRec 的参数量约为 SASRec 的 196 倍，累计训练卡时约为 5,900 倍，单请求 P50 延迟约为 93 倍（见[成本与推理延迟](#成本与推理延迟)）。
 
-## 我做了什么
+## 实现概览
 
-上游 [MiniOneRec](https://github.com/AkaliKong/MiniOneRec) 提供数据集、语义 ID 码本和 SFT + GRPO 训练配方；本仓库其余部分为独立完成。
+上游 [MiniOneRec](https://github.com/AkaliKong/MiniOneRec) 提供数据集、语义 ID 码本和 SFT + GRPO 训练配方。本仓库在其基础上实现以下部分：
 
 | 模块 | 内容 | 代码与测试 |
 |---|---|---|
@@ -26,7 +26,7 @@
 | 成本与不确定性 | 训练卡时、推理延迟与吞吐测量；按用户成组重采样的配对 bootstrap 区间 | [cost.py](code/recbench/cost.py)、[check_predictions.py](scripts/check_predictions.py) |
 | 复现与 CI | 从快照重放任意运行；离线重建结果表和图表；CI 在 CPU 上跑单元测试并校验报表可重建 | [reproduce.py](scripts/reproduce.py)、[collect_results.py](scripts/collect_results.py)、[make_figures.py](scripts/make_figures.py)、[tests.yml](.github/workflows/tests.yml) |
 
-开发中定位并修复了两个只在特定配置下出现的问题：只训 LoRA 时若冻结新增 SID token 的嵌入，模型会停在随机水平，需要同时解冻 SID 行并提高学习率；参考模型与策略的参数原本按位置配对，加入 LoRA 参数后会整体错位，已改为按参数名配对。对应测试为 [test_minionerec.py](code/tests/test_minionerec.py) 的 `test_lora_trains_new_sid_embedding_rows` 和 [test_minionerec_rl.py](code/tests/test_minionerec_rl.py) 的 `test_sync_ref_mixup`。
+两个与配置相关的注意点：只训 LoRA 时若冻结新增 SID token 的嵌入，模型会停在随机水平，需要同时解冻 SID 行并提高学习率；参考模型与策略的参数按名称配对，避免加入 LoRA 参数后整体错位。对应测试为 [test_minionerec.py](code/tests/test_minionerec.py) 的 `test_lora_trains_new_sid_embedding_rows` 和 [test_minionerec_rl.py](code/tests/test_minionerec_rl.py) 的 `test_sync_ref_mixup`。
 
 ## 实验设置
 
