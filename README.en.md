@@ -2,7 +2,7 @@
 
 English | [中文](README.md)
 
-Under the same item catalog (3,675 items), temporal split and evaluator, this repository compares three recommendation paradigms: ID scoring (SASRec), semantic-ID generation (TIGER), and pretrained language-model generation (MiniOneRec). The data is the `Industrial_and_Scientific` subset of Amazon Reviews 2023, with a single seed. Training and evaluation code, sanitized experiment records and figures are all in this repository.
+Under the same item catalog (3,675 items), temporal split and evaluator, this repository compares the traditional ID-scoring paradigm (SASRec) with two generative recommendation paths — semantic-ID generation (TIGER) and language-model-based generation (MiniOneRec, following OneRec). The data is the `Industrial_and_Scientific` subset of Amazon Reviews 2023, with a single seed. Training and evaluation code, sanitized experiment records and figures are all in this repository.
 
 ## At a glance
 
@@ -34,11 +34,11 @@ Two issues surfaced only in specific configurations and were fixed during develo
 
 The `Industrial_and_Scientific` time-window subset of Amazon Reviews 2023. The raw catalog has 3,686 items, reduced to 3,675 after SID collision resolution; training has 36,259 prediction targets, validation 4,532 samples and test 4,533 samples, with a history length cap of 10. The data is downloaded from the pinned upstream revision and verified by SHA-256 by [prepare_data.py](scripts/prepare_data.py).
 
-### Three paradigms
+### Background: the traditional paradigm and two generative paths
 
-- **ID scoring (SASRec)**: an item is an ID in a vocabulary, and the model outputs a score distribution over that vocabulary. Training and inference are cheap, but each item's representation must be learned from data alone, so long-tail items are hard to learn well.
-- **Semantic-ID generation (TIGER)**: an embedding of the item text trains an RQ-VAE that quantizes each item layer by layer into a tuple of codes (e.g. `<a_12><b_45><c_7>`), and an encoder-decoder then generates the target item's semantic ID. Semantically similar items share prefix codes, and decoding can be constrained by a prefix trie so only valid items are generated.
-- **Pretrained language-model generation (MiniOneRec)**: with Qwen2.5-0.5B as the backbone, semantic IDs are added to the vocabulary as new tokens; SFT jointly trains history→SID, title→SID, SID→title and history→target title, and GRPO then continues optimizing the recommendation task. This experiment uses the upstream semantic IDs and resolves colliding items uniformly.
+- **Traditional recommendation: ID scoring (SASRec)**: an item is an ID in a vocabulary, and the model outputs a score distribution over that vocabulary. Training and inference are cheap, but each item's representation must be learned from data alone, so long-tail items are hard to learn well.
+- **Generative path 1: semantic-ID generation (TIGER)**: an embedding of the item text trains an RQ-VAE that quantizes each item layer by layer into a tuple of codes (e.g. `<a_12><b_45><c_7>`), and an encoder-decoder then generates the target item's semantic ID. Semantically similar items share prefix codes, and decoding can be constrained by a prefix trie so only valid items are generated.
+- **Generative path 2: language-model-based generation (OneRec family, MiniOneRec)**: as represented by OneRec, this path applies a pretrained language model directly to generative recommendation. MiniOneRec, compared in this study, follows this path: with Qwen2.5-0.5B as the backbone, semantic IDs are added to the vocabulary as new tokens; SFT jointly trains history→SID, title→SID, SID→title and history→target title, and GRPO then continues optimizing the recommendation task. This experiment uses the upstream semantic IDs and resolves colliding items uniformly.
 
 ### The three systems
 
