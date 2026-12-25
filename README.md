@@ -1,24 +1,24 @@
-# 推荐系统三方对比：SASRec / TIGER / MiniOneRec
+# 生成式推荐比传统推荐更好吗？——SASRec、TIGER 与 MiniOneRec 的统一评测
 
-在同一个商品目录（3,675 件商品）、同一时间切分和同一评测器下，比较传统推荐范式 ID 打分（SASRec）与两条生成式推荐路径：语义 ID 生成（TIGER）和借助语言模型的生成（OneRec 系的 MiniOneRec）。数据来自 Amazon Reviews 2023 的 `Industrial_and_Scientific` 子集，单种子实验；训练与评测代码、脱敏实验记录和图表均在本仓库。
+生成式推荐把「预测下一个商品」改写为生成语义 ID 或文本，近年形成了两条路线：以 TIGER 为代表的语义 ID 生成，和以 OneRec、MiniOneRec 为代表、直接借助预训练语言模型的生成。它们宣称能借助商品语义和语言知识改善长尾与冷启动，但各工作使用的商品目录、码本、训练数据和算力规模不同，难以判断增益来自哪里、代价有多大。本仓库在同一个商品目录（3,675 件商品）、同一时间切分和同一评测器下，比较传统 ID 打分的 SASRec 与两条路线的代表模型，回答三个问题：增益出现在哪些样本上、加宽模型带来什么变化，以及不同微调范围下加入 GRPO 是否有效。数据来自 Amazon Reviews 2023 的 `Industrial_and_Scientific` 子集，单种子实验；训练与评测代码、脱敏实验记录和图表均在本仓库。
 
 ## 背景
 
 ### 三种方法
 
-- **传统推荐范式：ID 打分（SASRec）**：商品是词表中的一个 ID，模型输出词表上的打分分布。训练和推理便宜，但每件商品的表示必须从数据单独学习，长尾商品难以学好。
-- **生成式推荐路径一：语义 ID 生成（TIGER）**：用商品文本 embedding 训练 RQ-VAE，把每件商品逐层量化为若干码字组成的元组（如 `<a_12><b_45><c_7>`），再用编码器-解码器生成目标商品的语义 ID。语义相近的商品共享前缀码字，解码可用前缀树约束，保证只生成合法商品。
-- **生成式推荐路径二：借助语言模型的生成（OneRec 系，MiniOneRec）**：以 OneRec 为代表，直接用预训练语言模型做生成式推荐。本实验比较的 MiniOneRec 以 Qwen2.5-0.5B 为骨干，把语义 ID 作为新 token 加入词表，在 SFT 中联合训练「历史→SID」「标题→SID」「SID→标题」「历史→目标标题」，再用 GRPO 继续优化推荐任务。
+**传统范式：ID 打分。** 主流序列推荐把商品当作词表中的一个 ID，为每件商品学习嵌入并在词表上输出打分分布。GRU4Rec（Hidasi et al., 2016）用 RNN 建模会话；SASRec（Kang & McAuley, 2018）改用因果自注意力预测下一个商品，训练和推理便宜，但商品表示只能从交互数据学习，交互稀疏的长尾和冷启动商品难以学好，模型也无法利用商品文本中的语义与语言知识。生成式推荐由此提出：把目标从「在词表上打分」改为「逐个生成商品标识」，让文本语义和预训练知识进入推荐。
+
+- **生成式路径一：语义 ID 生成（TIGER 等）。** TIGER（Rajput et al., 2023）先用商品文本 embedding 训练 RQ-VAE（Lee et al., 2022），把每件商品逐层量化为若干码字组成的元组（如 `<a_12><b_45><c_7>`），再用编码器-解码器生成目标商品的语义 ID。语义相近的商品共享前缀码字，解码可用前缀树约束，保证只生成合法商品。LC-Rec（Zheng et al., 2024）进一步把语义 ID 与语言模型结合。
+- **生成式路径二：借助语言模型的生成（P5、OneRec、MiniOneRec 等）。** P5（Geng et al., 2022）把多种推荐任务统一成文本到文本的生成；OneRec（Deng et al., 2025）将生成式检索与排序统一，并用迭代偏好对齐优化；MiniOneRec（Kong et al., 2025）提供开源实现，以 Qwen2.5-0.5B 为骨干，把语义 ID 作为新 token 加入词表，在 SFT 中联合训练「历史→SID」「标题→SID」「SID→标题」「历史→目标标题」，再用 GRPO 继续优化推荐任务。本实验比较的 MiniOneRec 属于这条路线，使用上游提供的语义 ID，并对冲突商品做统一处理。
 
 上游 [MiniOneRec](https://github.com/AkaliKong/MiniOneRec) 提供数据集、语义 ID 码本和 SFT + GRPO 训练配方。本仓库在此之上实现统一的数据加载与评测器、SID 冲突处理、按论文重实现的 SASRec 与 TIGER、前缀树约束解码、层冻结与 LoRA 两种可训练范围、容量扫描、训练与推理成本测量，以及从快照重放运行并离线重建全部图表的脚本。
 
 ### 数据与评测
 
-Amazon Reviews 2023 的 `Industrial_and_Scientific` 时间窗子集，原始切分与语义 ID 码本来自 MiniOneRec 的固定版本。目录原有 3,686 件商品，经 SID 冲突处理后为 3,675 件；训练 36,259 个预测目标，验证 4,532 条，测试 4,533 条（1,987 名用户），历史长度上限为 10。
+数据为 Amazon Reviews 2023 的 `Industrial_and_Scientific` 时间窗子集，切分与语义 ID 码本取自 MiniOneRec 的固定版本。目录原有 3,686 件商品，经 SID 冲突处理后为 3,675 件；训练 36,259 个预测目标，验证 4,532 条，测试 4,533 条（1,987 名用户），历史长度上限为 10。
 
-- 每条样本预测一个商品；候选空间为全部 3,675 件商品，不采样负例，允许重复购买。SASRec 精确打分，TIGER 与 MiniOneRec 使用前缀树约束的束搜索近似检索，评测束宽 20。
-- 三种方法使用[同一评测器](code/recbench/evaluator.py)计算 Recall 与 NDCG，K 取 5、10、20。单目标时 Recall 等于命中率；命中第 r 名时 NDCG 为 1 / log₂(r + 1)，未命中为 0。
-- 测试样本按条平均，另列用户等权结果。商品按训练热度分为头部、腰部、长尾（商品数 20%、30%、50%），训练未见商品单列；冷用户指训练阶段未出现、但测试时有非空历史的用户，共 456 名、1,815 条样本。
+- 每条样本在全部 3,675 件商品中预测一个，不采样负例，允许重复购买；SASRec 精确打分，TIGER 与 MiniOneRec 使用前缀树约束的束搜索（评测束宽 20）。
+- 三种方法用[同一评测器](code/recbench/evaluator.py)计算 Recall 与 NDCG@K（K = 5、10、20），按样本平均并另报用户等权结果；单目标时 Recall 即命中率，命中第 r 名时 NDCG 为 1 / log₂(r + 1)。商品按训练热度分层，训练未见商品单列；冷用户指训练阶段未出现、但测试时有非空历史的用户。
 - 三个模型使用相同的测试历史。训练时 SASRec 按块预测，另外两种按目标滑窗，4,014 个训练目标（约 11.1%）的 SASRec 上下文较短；`--train_context windows` 可对齐训练历史，表中仍为原始分块结果。
 
 ## 主要结论
@@ -199,6 +199,42 @@ python -m unittest tests.test_minionerec_rl
   author    = {Rajput, Shashank and others},
   booktitle = {NeurIPS},
   year      = {2023}
+}
+
+@inproceedings{hidasi2016gru4rec,
+  title     = {Session-based Recommendations with Recurrent Neural Networks},
+  author    = {Hidasi, Bal{\'a}zs and Karatzoglou, Alexandros and Baltrunas, Linas and Tamm, Domonkos},
+  booktitle = {ICLR},
+  year      = {2016}
+}
+
+@inproceedings{lee2022rqvae,
+  title     = {Autoregressive Image Generation using Residual Quantization},
+  author    = {Lee, Doyup and Kim, Chiheon and Kim, Saehoon and Cho, Minsu and Han, Wook-Shin},
+  booktitle = {CVPR},
+  year      = {2022}
+}
+
+@inproceedings{zheng2024lcrec,
+  title     = {Adapting Large Language Models by Integrating Collaborative Semantics for Recommendation},
+  author    = {Zheng, Bowen and Hou, Yupeng and Lu, Hongyu and Chen, Yu and Zhao, Wayne Xin and Chen, Ming and Wen, Ji-Rong},
+  booktitle = {ICDE},
+  year      = {2024}
+}
+
+@inproceedings{geng2022p5,
+  title     = {Recommendation as Language Processing (RLP): A Unified Pretrain, Personalized Prompt \& Predict Paradigm (P5)},
+  author    = {Geng, Shijie and Liu, Shuchang and Fu, Zuohui and Ge, Yingqiang and Zhang, Yongfeng},
+  booktitle = {RecSys},
+  year      = {2022}
+}
+
+@article{deng2025onerec,
+  title  = {OneRec: Unifying Retrieve and Rank with Generative Recommender and Iterative Preference Alignment},
+  author = {Deng, Jiaxin and Wang, Shiyao and Cai, Kuo and Ren, Lejian and Hu, Qigen and Ding, Weifeng and Luo, Qiang and Zhou, Guorui},
+  year   = {2025},
+  eprint = {2502.18965},
+  archivePrefix = {arXiv}
 }
 ```
 
