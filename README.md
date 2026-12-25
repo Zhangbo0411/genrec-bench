@@ -1,46 +1,12 @@
 # 推荐系统三方对比：SASRec / TIGER / MiniOneRec
 
-中文 | [English](README.en.md)
-
 在同一个商品目录（3,675 件商品）、同一时间切分和同一评测器下，比较传统推荐范式 ID 打分（SASRec）与两条生成式推荐路径——语义 ID 生成（TIGER）和借助语言模型的生成（OneRec 系的 MiniOneRec）。前者对词表中的每个商品直接打分；后两者把推荐改写为生成：TIGER 先用 RQ-VAE 把每件商品量化为若干码字组成的语义 ID，再由编码器-解码器生成目标商品的语义 ID；MiniOneRec 则以预训练语言模型为骨干，把语义 ID 作为 token 直接生成。数据来自 Amazon Reviews 2023 的 `Industrial_and_Scientific` 子集，单种子实验；训练与评测代码、脱敏实验记录和图表均在本仓库。
 
-## 主要发现
-
-![四项配置在测试集上的 Recall 和 NDCG](figures/fig1_main_results.svg)
-
-- 全参数 MiniOneRec 经 SFT 后 test NDCG@10 为 0.1061，与 SASRec d256 的 0.1080 接近；加入 GRPO 后为 0.1131，TIGER d128 为 0.0964。
-- 相对 SASRec，SFT + RL 的增益集中在腰部和长尾商品，头部商品略有下降（见[问题 1](#问题-1增益出现在哪些样本上)）。
-- MiniOneRec 的参数量约为 SASRec 的 196 倍，累计训练卡时约为 5,900 倍，单请求 P50 延迟约为 93 倍（见[成本与推理延迟](#成本与推理延迟)）。
-
-## 实现概览
-
-上游 [MiniOneRec](https://github.com/AkaliKong/MiniOneRec) 提供数据集、语义 ID 码本和 SFT + GRPO 训练配方。本仓库在其基础上实现以下部分：
-
-| 模块 | 内容 | 代码与测试 |
-|---|---|---|
-| 统一数据与评测 | 同一套商品编号与切分；全目录候选、不采样负例；按商品热度、历史长度、冷/暖用户分层；按样本与按用户等权两套指标；生成结果的有效性与重复率检查 | [recbench/data.py](code/recbench/data.py)、[recbench/evaluator.py](code/recbench/evaluator.py) |
-| SID 冲突处理 | 官方码本 15 组三段 SID 冲突：同标题合并，不同标题追加第四级区分码，3,686 件归并为 3,675 件 | [recbench/official.py](code/recbench/official.py)（`resolve_collisions`）、[test_semid.py](code/tests/test_semid.py) |
-| SASRec 与 TIGER 重实现 | 按论文实现模型与训练流程，共用数据加载与评测器；TIGER 用前缀树约束束搜索，只生成合法商品 | [code/sasrec/](code/sasrec/)、[code/tiger/](code/tiger/)、[trie.py](code/tiger/trie.py) |
-| MiniOneRec SFT 与 GRPO | 四个 SFT 任务、层冻结与 LoRA 两种可训练范围、组内排序奖励、KL 惩罚与参考模型同步 | [code/minionerec/](code/minionerec/)、[test_minionerec.py](code/tests/test_minionerec.py)、[test_minionerec_rl.py](code/tests/test_minionerec_rl.py) |
-| 容量扫描与选模 | SASRec、TIGER 各四个宽度；选择规则只读验证集指标 | [benchmark.py](scripts/benchmark.py)、[collect_capacity.py](scripts/collect_capacity.py) |
-| 成本与不确定性 | 训练卡时、推理延迟与吞吐测量；按用户成组重采样的配对 bootstrap 区间 | [cost.py](code/recbench/cost.py)、[check_predictions.py](scripts/check_predictions.py) |
-| 复现与 CI | 从快照重放任意运行；离线重建结果表和图表；CI 在 CPU 上跑单元测试并校验报表可重建 | [reproduce.py](scripts/reproduce.py)、[collect_results.py](scripts/collect_results.py)、[make_figures.py](scripts/make_figures.py)、[tests.yml](.github/workflows/tests.yml) |
-
-两个与配置相关的注意点：只训 LoRA 时若冻结新增 SID token 的嵌入，模型会停在随机水平，需要同时解冻 SID 行并提高学习率；参考模型与策略的参数按名称配对，避免加入 LoRA 参数后整体错位。对应测试为 [test_minionerec.py](code/tests/test_minionerec.py) 的 `test_lora_trains_new_sid_embedding_rows` 和 [test_minionerec_rl.py](code/tests/test_minionerec_rl.py) 的 `test_sync_ref_mixup`。
-
-## 实验设置
-
-### 数据
-
-Amazon Reviews 2023 的 `Industrial_and_Scientific` 时间窗子集。原始目录 3,686 件商品，经 SID 冲突处理后为 3,675 件；训练集 36,259 个预测目标，验证集 4,532 条，测试集 4,533 条，历史长度上限为 10。数据由 [prepare_data.py](scripts/prepare_data.py) 从固定上游版本下载并校验 SHA-256。
-
-### 背景：传统范式与两条生成式路径
+## 三种方法
 
 - **传统推荐范式：ID 打分（SASRec）**：商品是词表中的一个 ID，模型输出词表上的打分分布。训练和推理便宜，但每件商品的表示必须从数据单独学习，长尾商品难以学好。
 - **生成式推荐路径一：语义 ID 生成（TIGER）**：用商品文本 embedding 训练 RQ-VAE，把每件商品逐层量化为若干码字组成的元组（如 `<a_12><b_45><c_7>`），再用编码器-解码器生成目标商品的语义 ID。语义相近的商品共享前缀码字，解码可用前缀树约束，保证只生成合法商品。
 - **生成式推荐路径二：借助语言模型的生成（OneRec 系，MiniOneRec）**：以 OneRec 为代表，直接用预训练语言模型做生成式推荐。本实验比较的 MiniOneRec 沿这条路径，以 Qwen2.5-0.5B 为骨干，把语义 ID 作为新 token 加入词表，在 SFT 中联合训练「历史→SID」「标题→SID」「SID→标题」「历史→目标标题」，再用 GRPO 继续优化推荐任务。本实验使用上游提供的语义 ID，并对冲突商品做统一处理。
-
-### 三个系统
 
 | 方案 | 预测方式 | 参数量 |
 |---|---|---:|
@@ -48,14 +14,34 @@ Amazon Reviews 2023 的 `Industrial_and_Scientific` 时间窗子集。原始目�
 | TIGER d128 | 编码器与解码器生成语义 ID | 1.93 M |
 | MiniOneRec | 基于 Qwen2.5-0.5B 生成语义 ID | 494.29 M |
 
+## 数据与评测
+
+### 数据
+
+Amazon Reviews 2023 的 `Industrial_and_Scientific` 时间窗子集，原始切分来自 [MiniOneRec 的 Industrial_and_Scientific 时间窗](https://github.com/AkaliKong/MiniOneRec/tree/0cbd94de9ea58c59a6b05d4d1dbda7edf8d5b3b1/data/Amazon)，文件清单与 SHA-256 见 [configs/official.json](configs/official.json)。训练时按用户拼接第一条历史和后续目标，还原出 43,293 次训练交互，每个用户的第一次交互只作为上下文。全体共有 7,694 名用户，各切分之间存在重叠。
+
+| 统计项 | 训练 | 验证 | 测试 |
+|---|---:|---:|---:|
+| 预测目标数 | 36,259 | 4,532 | 4,533 |
+| 本切分唯一用户数 | 7,034 | 2,011 | 1,987 |
+| 平均历史长度 | 3.77 | 4.64 | 4.96 |
+
+历史长度上限为 10。数据可由 [prepare_data.py](scripts/prepare_data.py) 从固定上游版本下载并校验 SHA-256。
+
+### SID 冲突处理
+
+上游码本有 15 组三段 SID 冲突，只在冲突组内比较标题：11 组为同标题商品，合并并保留编号最小者；其余 4 组的 9 件商品追加第四段区分码。不按标题全局合并，因为抓取异常和规格差异都可能产生同名商品。最终目录为 3,675 件商品、563 个有效 token，编号 0 用作 padding。合并使「目标等于历史最后一件商品」的测试记录从 122 条增至 197 条，主评测保留这些记录。实现见 [official.py](code/recbench/official.py) 的 `resolve_collisions`。
+
 ### 评测协议
 
 - 每条样本预测一个商品；候选空间为全部 3,675 件商品，不采样负例，允许重复购买。SASRec 精确打分，TIGER 与 MiniOneRec 使用前缀树约束的束搜索近似检索，评测束宽 20。
 - 三种方法使用[同一评测器](code/recbench/evaluator.py)计算 Recall 与 NDCG，K 取 5、10、20。单目标时 Recall 等于命中率；命中第 r 名时 NDCG 为 1 / log₂(r + 1)，未命中为 0。非法编号不计命中，重复商品只取首次命中的位置，另报无效率与重复率。
-- 测试样本按条平均，另列用户等权结果。冷用户指训练阶段未出现、但测试时有非空历史的用户；商品热度只依赖训练交互，训练未见商品单列。
-- 三个模型使用相同的测试历史。训练时 SASRec 按块预测，另外两种按目标滑窗；4,014 个训练目标（约 11.1%）的 SASRec 上下文较短。可选的 `--train_context windows` 可对齐训练历史，表中仍为原始分块结果。详见[详细协议](NOTES.md)。
+- 测试样本按条平均，另列用户等权结果：将同一用户的样本权重设为该用户样本数的倒数再归一化。冷用户指训练阶段未出现、但测试时有非空历史的用户；商品热度只依赖训练交互，按商品数 20%、30%、50% 分为头部、腰部、长尾，训练未见商品单列。测试中 456 名训练未见用户贡献 1,815 条样本。
+- 三个模型使用相同的测试历史。训练时 SASRec 按块预测，另外两种按目标滑窗；逐目标比较后 32,245 个窗口相同，4,014 个训练目标（约 11.1%）的 SASRec 上下文较短，平均历史长度 3.44 对 3.77。可选的 `--train_context windows` 可对齐训练历史，表中仍为原始分块结果。
 
-## 主结果
+## 结果
+
+![四项配置在测试集上的 Recall 和 NDCG](figures/fig1_main_results.svg)
 
 | 配置 | valid NDCG@10 | test Recall@10 | test NDCG@10 | 用户等权 NDCG@10 | 累计训练卡时 |
 |---|---:|---:|---:|---:|---:|
@@ -64,15 +50,15 @@ Amazon Reviews 2023 的 `Industrial_and_Scientific` 时间窗子集。原始目�
 | MiniOneRec SFT | 0.1164 | 0.1482 | 0.1061 | 0.0680 | 1.89355 |
 | MiniOneRec SFT + RL | 0.1213 | 0.1518 | 0.1131 | 0.0731 | 5.91461 |
 
-**选择规则**采用验证集 NDCG@10。每次运行先选检查点，SASRec 和 TIGER 再分别从四个宽度中选配置。MiniOneRec 主表固定为全参数训练，其他微调范围单独报告。旧版曾查看测试集并据此选宽度；本表按验证集规则重新整理相同的历史记录，属于回顾性分析。详见[宽度扫描](results/capacity.md)与[全部 23 次运行](results/summary.md)。
+**选择规则**采用验证集 NDCG@10。每次运行先选检查点（RL 包含第 0 步，允许回退到 SFT 起点），SASRec 和 TIGER 再分别从四个宽度中选配置，指标相同时选较小宽度。MiniOneRec 主表固定为全参数训练，其他微调范围单独报告。旧版曾查看测试集并据此选宽度；本表按验证集规则重新整理相同的历史记录，属于回顾性分析。详见[宽度扫描](results/capacity.md)与[全部 23 次运行](results/summary.md)。
 
-**按用户配对比较**覆盖 1,987 名测试用户。全参数 SFT + RL 相对 SFT 的 NDCG@10 增加 0.00706，95% bootstrap 区间为 [0.00316, 0.01089]；Recall@10 增加 0.00353，区间为 [−0.00342, 0.01019]，包含零。相对 SASRec 的 NDCG@10 增加 0.00511，区间为 [0.00053, 0.00968]。这些区间只反映给定模型下测试用户的抽样波动，未覆盖训练随机性和选模偏差。[统计口径](NOTES.md) · [区间数据](results/paired.json)
+**按用户配对比较**覆盖 1,987 名测试用户。全参数 SFT + RL 相对 SFT 的 NDCG@10 增加 0.00706，95% bootstrap 区间为 [0.00316, 0.01089]；Recall@10 增加 0.00353，区间为 [−0.00342, 0.01019]，包含零。相对 SASRec 的 NDCG@10 增加 0.00511，区间为 [0.00053, 0.00968]。这些区间只反映给定模型下测试用户的抽样波动，未覆盖训练随机性和选模偏差。计算方式见[补充说明](#补充说明)的配对区间一节，数据见 [results/paired.json](results/paired.json)。
 
 ### 成本与推理延迟
 
 ![参数量和累计训练卡时](figures/fig7_compute.svg)
 
-训练卡时为训练循环用时乘参与卡数，不含验证、最终评测和测速。SASRec、TIGER、SFT 各使用一张卡，RL 使用八张卡；RL 阶段消耗 4.02106 卡时，累计值还包含 SFT。训练时间不含上游预训练和码本生成。
+训练卡时为训练循环用时乘参与卡数，不含验证、最终评测、写检查点和测速。SASRec、TIGER、SFT 各使用一张卡，RL 使用八张卡；RL 阶段消耗 4.02106 卡时，累计值还包含 SFT。训练时间不含上游预训练和码本生成。
 
 | 配置 | 单请求 P50 / P95（ms） | 延迟测量次数 | 吞吐测试批量 | 样本/秒 |
 |---|---:|---:|---:|---:|
@@ -81,11 +67,9 @@ Amazon Reviews 2023 的 `Industrial_and_Scientific` 时间窗子集。原始目�
 | MiniOneRec SFT | 213.05 / 215.06 | 20 | 64 | 123.9 |
 | MiniOneRec SFT + RL | 222.89 / 223.47 | 20 | 64 | 121.9 |
 
-以上为历史运行中的单卡离线测速，含输入构造和 Top-20 回传，未计网络及服务排队。即使 RL 用多卡训练，单请求测速也只用一张卡。模型间的批量、抽样池和测量次数不同，吞吐量不可直接作同批量对比；MiniOneRec 的 P95 仅基于 20 次测量。更多细节见[成本说明](NOTES.md)和[完整记录](results/summary.csv)。
+以上为历史运行中的单卡离线测速，含输入构造和 Top-20 回传，未计网络及服务排队。即使 RL 用多卡训练，单请求测速也只用一张卡。模型间的批量、抽样池和测量次数不同，吞吐量不可直接作同批量对比；MiniOneRec 的 P95 仅基于 20 次测量。测量细节见[补充说明](#补充说明)和[完整记录](results/summary.csv)。
 
-## 三个问题
-
-### 问题 1：增益出现在哪些样本上？
+### 增益出现在哪些样本上？
 
 ![按目标热度、历史长度和训练阶段是否见过用户分组](figures/fig4_strata.svg)
 
@@ -99,7 +83,7 @@ Amazon Reviews 2023 的 `Industrial_and_Scientific` 时间窗子集。原始目�
 
 相对 SASRec，SFT + RL 在长尾组的 NDCG@10 增加 0.0098，在腰部增加 0.0121，在头部下降 0.0032。以 Top-10 命中条数计，头部减少 37，腰部增加 9，长尾增加 35，新商品增加 3，总计从 678 增至 688。新商品只有 147 条样本。冷、暖用户分组与商品分组重叠，不能将两者的增益相加。历史长度上限为 10，图中 10–19 桶实际只含长度为 10 的样本。
 
-### 问题 2：加宽模型带来什么变化？
+### 加宽模型带来什么变化？
 
 ![宽度和验证集、测试集 NDCG 的关系](figures/fig5_capacity_law.svg)
 
@@ -107,7 +91,7 @@ Amazon Reviews 2023 的 `Industrial_and_Scientific` 时间窗子集。原始目�
 
 扫描中固定深度、批量、学习率和 dropout，注意力头数随宽度调整。SASRec 的验证集最高点在 d256；TIGER 在 d128，其 d256 的测试分 0.1030 更高，但仍按验证规则选 d128。较宽配置往往更早到达验证峰值。现有扫描没有覆盖 494 M 的容量，也没有针对每个宽度重新调学习率，无法据此认定数据量已成为瓶颈。
 
-### 问题 3：在哪些配置上观察到 RL 收益？
+### 在哪些配置上观察到 RL 收益？
 
 ![可训练参数占比与加入 RL 前后的变化](figures/fig2_capacity.svg)
 
@@ -127,7 +111,7 @@ Amazon Reviews 2023 的 `Industrial_and_Scientific` 时间窗子集。原始目�
 
 `hit@16` 衡量一组 16 个互异候选包含目标的组占比；单目标下一组至多一个正确候选。命中组通常具有非零的组内优势，无命中组的奖励全部为零。末 4 层与全参数配置在 227 个记录点的组命中率均值分别为 0.9409 和 0.4451，相应记录中的非零优势组占比与组命中率一致。高命中率本身不能证明训练饱和、优势消失或 KL 主导更新。
 
-另有两组探索性对照：LoRA r8 冻结与训练 SID 嵌入的 SFT 分数分别为 0.0015 和 0.1029，同时学习率从 0.0003 改为 0.001；移除 `seq2title` 后 SFT 分数从 0.1061 变为 0.1038，每轮对齐样本从 43,580 变为 7,321。两组都同时改变了其他因素，后续可用[单变量消融](NOTES.md)检验。
+另有两组探索性对照：LoRA r8 冻结与训练 SID 嵌入的 SFT 分数分别为 0.0015 和 0.1029，同时学习率从 0.0003 改为 0.001；移除 `seq2title` 后 SFT 分数从 0.1061 变为 0.1038，每轮对齐样本从 43,580 变为 7,321。两组都同时改变了其他因素，后续可用[单变量消融](#后续单变量消融)检验。
 
 ## 快速开始（CPU）
 
@@ -181,6 +165,15 @@ python scripts/collect_results.py --runs_dir runs
 
 `reproduce.py --help` 列出全部配置；给运行名追加 `--dry-run` 可预览实际命令。历史 RL 使用 8 卡，全局每步 32 个 prompt，组大小 16；加 `--rl-cards 1` 可单卡运行，但运行时长、峰值显存与数值轨迹可能改变。全参数 SFT 历史峰值约 36.8 GiB，RL 主进程约 16.6 GiB。复现脚本读取记录中的 `--align_ratio 0 --skip_zero_adv 0 --kl_cap 0`，两轮共 2,268 步；LoRA 运行自动选择 `best_merged.pt`。
 
+独立 RQ-VAE 实验使用上游商品嵌入，下面只训练前 500 个代表商品以验证数据和算法连通，输出目录需与主表码本分开：
+
+```bash
+python scripts/prepare_data.py --with-embeddings
+cd code
+python -m semid.build --data_dir ../data --out ../runs/rq_smoke \
+    --limit 500 --epochs 2 --eval_every 1 --device cpu
+```
+
 ### 本地测试
 
 ```bash
@@ -195,18 +188,47 @@ python -m unittest tests.test_minionerec_rl
 
 ## 仓库结构
 
-- [code/](code/)：数据加载、评测、码本、模型与单元测试。
+- [code/](code/)：数据加载与统一评测器（`recbench/`）、官方码本解析与 SID 冲突处理（`recbench/official.py`）、SASRec（`sasrec/`）、TIGER 与前缀树（`tiger/`）、MiniOneRec SFT/GRPO（`minionerec/`）、独立 RQ-VAE 实验（`semid/`）及单元测试（`tests/`）。
 - [scripts/](scripts/)：数据准备、训练复现、结果汇总、预测复核与绘图。
+- [configs/](configs/)：上游文件版本与 SHA-256 清单。
 - [results/](results/)：实验记录与汇总；图表在 [figures/](figures/)。
-- `data/official/` 与 `artifacts/semid_official/` 由数据准备脚本在本地生成。
+- `data/official/` 与 `artifacts/semid_official/` 由数据准备脚本在本地生成，不在仓库中。
 
 ## 已知局限
 
 仅报告一个品类、一个时间窗和一个训练种子（42）。历史长度上限为 10，结论限于这套离线协议。用户配对区间不能代替独立数据复验。预训练、语义 ID、模型规模和额外对齐任务的作用尚未单独识别。推理数字仅适用于本次硬件与测量方式。
 
+## 补充说明
+
+### 配对区间
+
+[复核脚本](scripts/check_predictions.py) 按原始测试顺序读取每次运行的 `test_topk.npy`，核对整体、用户等权、分群、有效性和重复率。对每一对固定模型，先逐条相减，再按用户分别累加差值和样本数；每轮从 1,987 名用户有放回抽取同样多的用户，保留每名用户的全部记录，以总差值除以总样本数。固定抽样随机状态为 42，重复 10,000 次，取 2.5% 和 97.5% 分位数。已保存的区间未做多重比较修正，也不衡量模型重训的不确定性。预测文件未随公开快照分发，只有汇总 CSV 时无法重算用户内的配对差值；持有预测文件时可运行：
+
+```bash
+python scripts/check_predictions.py --runs_dir runs --out runs/paired.json
+```
+
+### 实验快照与成本测量
+
+[快照](results/snapshot/) 收录原有单种子实验的 23 份配置与汇总结果，每个目录含 `results.json` 和精简后的 `log.jsonl`，保留了验证曲线、记录步数、组命中率、非零优势组占比、命中排名和 KL，已移除主机名、绝对路径和权重。历史训练使用 PyTorch 2.5.1 的 CUDA 兼容构建，SFT 日志记录的 transformers 版本为 4.57.1；当前依赖文件选用与 PyTorch 2.5.1 兼容的 accelerate 1.10.1。8 卡 RL 的全局步数为每轮向上取整 36,259 / 32，共 1,134 步，两轮为 2,268 步；训练组宽 16 与评测束宽 20 分开设置。
+
+[测速代码](code/recbench/cost.py) 每种批量预热 20 次，批量 1 的延迟取 P50、P95，批量推理使用实际批量除以耗时中位数。SASRec 和 TIGER 从全测试历史抽取请求，MiniOneRec 从前 512 条抽取，RL 仅由主进程测速。预热、最终评测、写检查点和成本测量都不计入训练卡时，RL 的候选生成属于训练。显存列为本进程训练与评测期间峰值分配，不能作为独立推理显存。
+
+### 后续单变量消融
+
+下表是实验设计建议，尚无新增结果。先在验证集比较，保持相同的划分、码本和评测器，测试报告注明每个配置的训练步数、样本量和预算。
+
+| 问题 | 改动与控制 | 建议观察 |
+|---|---|---|
+| SID 嵌入是否需要训练 | 固定 LoRA r8、q/v、alpha 16 和学习率 0.001，只切换 `--lora_train_sid 0/1`。旧冻结运行的学习率为 0.0003 | SID 行梯度、验证 NDCG@10、长尾命中率 |
+| 排序惩罚是否带来额外收益 | 从同一个全参数 SFT 检查点启动，固定组宽、KL、参考模型同步和优化步数，只切换 `--reward rule/ranking` | 验证 NDCG@10、Recall@10、目标在束内的名次、非零优势组占比 |
+| 历史到标题的对齐任务有何贡献 | 移除 `seq2title` 时用其他对齐任务重采样补齐每轮样本，保持推荐样本、更新次数和学习率计划一致，另报监督 token 数 | 冷用户与长尾分群、整体排序、训练开销 |
+| 预训练初始化是否有贡献 | 同结构、词表、对齐数据和优化预算，比较 `--init pretrained/random`。先比较 SFT，避免同时改变 RL | 学习曲线、达到相同验证分所需步数和最终验证指标 |
+| 更宽的搜索束是否值得 | 固定同一个检查点与同一批测试请求，评测束宽取 20、40、80，均截到 Top-20，对照时关闭训练过程差异 | NDCG@10、P50/P95、吞吐和推理显存，独立报告搜索成本 |
+
 ## 与上游工作的关系及引用
 
-本仓库使用 [MiniOneRec](https://github.com/AkaliKong/MiniOneRec) 公开发布的数据集、语义 ID 码本与训练配方（SFT + GRPO），并在其基础上补做了三点：把 SASRec 与 TIGER 纳入同一评测口径、加入容量扫描（见问题 2）、以及基于分群的结果分析（见问题 1）。三个模型均按各自论文重新实现，未复制各论文的参考实现；共用同一套数据加载与评测器，以保证口径一致。
+本仓库使用 [MiniOneRec](https://github.com/AkaliKong/MiniOneRec) 公开发布的数据集、语义 ID 码本与训练配方（SFT + GRPO），并在其基础上补做了三点：把 SASRec 与 TIGER 纳入同一评测口径、加入容量扫描、以及基于分群的结果分析。三个模型均按各自论文重新实现，未复制各论文的参考实现；共用同一套数据加载与评测器，以保证口径一致。
 
 如果本仓库的结果对你有用，请优先引用上游工作：
 
