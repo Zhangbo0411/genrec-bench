@@ -1,5 +1,7 @@
 # 生成式推荐比传统推荐更好吗？——SASRec、TIGER 与 MiniOneRec 的统一评测
 
+**简体中文** | [English](README.en.md)
+
 生成式推荐把「预测下一个商品」改写为生成语义 ID 或文本，近年形成了两条路线：以 TIGER 为代表的语义 ID 生成，和以 OneRec、MiniOneRec 为代表、直接借助预训练语言模型的生成。本项目在同一个商品目录（3,675 件商品）、同一时间切分和同一评测器下，比较传统 ID 打分的 SASRec 与两条路线的代表模型，回答三个问题：增益出现在哪些样本上、MiniOneRec 的优势是否来自更多参数（把 SASRec 加宽能否同样受益），以及不同微调范围下预训练语言模型是否仍可以保持较好的效果。数据来自 Amazon Reviews 2023 的 `Industrial_and_Scientific` 子集。
 
 ## 背景
